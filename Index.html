@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Synapses Game</title>
+    <style>
+        :root {
+            --symptom-color: #4caf50;
+            --treatment-color: #03a9f4;
+            --lab-color: #9c27b0;
+            --risk-color: #f44336;
+            --bg-color: #f0f2f5;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        h1 { color: #333; margin-bottom: 5px; }
+        p.instruction { color: #666; margin-bottom: 20px; text-align: center; max-width: 500px; }
+
+        .legend {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+        .legend-item { display: flex; align-items: center; gap: 5px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .tile {
+            background: white;
+            border-radius: 12px;
+            padding: 15px 10px;
+            height: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: transform 0.2s, background 0.2s;
+            position: relative;
+            border: 2px solid transparent;
+            font-weight: 600;
+            color: #444;
+            font-size: 0.85rem;
+            user-select: none;
+        }
+
+        .tile:hover { transform: translateY(-3px); }
+        .tile.selected { background: #e3f2fd; border-color: #2196f3; }
+        .tile.correct { opacity: 0.5; cursor: default; transform: none; background: #eee; }
+
+        .category-dot {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 12px 25px;
+            border-radius: 25px;
+            border: 1px solid #ccc;
+            background: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        button:hover { background: #f5f5f5; }
+        button#submit-btn { background: #ff7043; color: white; border: none; }
+        button#submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+        .mistakes {
+            margin-top: 20px;
+            color: #555;
+        }
+        .mistake-dots {
+            display: flex;
+            gap: 8px;
+            margin-top: 5px;
+        }
+        .m-dot { width: 12px; height: 12px; border-radius: 50%; background: #bbb; }
+        .m-dot.active { background: #555; }
+    </style>
+</head>
+<body>
+
+    <h1>Synapses</h1>
+    <p class="instruction">create four groups of four. each group has a <span style="color: var(--symptom-color)">symptom</span>, <span style="color: var(--treatment-color)">treatment</span>, <span style="color: var(--lab-color)">lab test</span>, and <span style="color: var(--risk-color)">risk factor</span>.</p>
+
+    <div class="legend">
+        <div class="legend-item"><div class="dot" style="background: var(--symptom-color)"></div> symptom</div>
+        <div class="legend-item"><div class="dot" style="background: var(--treatment-color)"></div> treatment</div>
+        <div class="legend-item"><div class="dot" style="background: var(--lab-color)"></div> lab test</div>
+        <div class="legend-item"><div class="dot" style="background: var(--risk-color)"></div> risk factor</div>
+    </div>
+
+    <div class="grid" id="game-grid"></div>
+
+    <div class="mistakes">
+        mistakes remaining:
+        <div class="mistake-dots" id="mistake-container">
+            <div class="m-dot active"></div>
+            <div class="m-dot active"></div>
+            <div class="m-dot active"></div>
+            <div class="m-dot active"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="shuffleGrid()">shuffle</button>
+        <button onclick="deselectAll()">deselect all</button>
+        <button id="submit-btn" onclick="submitSelection()" disabled>submit</button>
+    </div>
+
+    <script>
+        const data = [
+            { disease: 'diabetes', type: 'symptom', text: 'polyuria', color: 'var(--symptom-color)' },
+            { disease: 'diabetes', type: 'treatment', text: 'insulin', color: 'var(--treatment-color)' },
+            { disease: 'diabetes', type: 'lab test', text: 'hba1c test', color: 'var(--lab-color)' },
+            { disease: 'diabetes', type: 'risk factor', text: 'obesity', color: 'var(--risk-color)' },
+
+            { disease: 'hypertension', type: 'symptom', text: 'headaches', color: 'var(--symptom-color)' },
+            { disease: 'hypertension', type: 'treatment', text: 'amlodipine', color: 'var(--treatment-color)' },
+            { disease: 'hypertension', type: 'lab test', text: 'lipid profile', color: 'var(--lab-color)' },
+            { disease: 'hypertension', type: 'risk factor', text: 'high salt intake', color: 'var(--risk-color)' },
+
+            { disease: 'asthma', type: 'symptom', text: 'wheezing', color: 'var(--symptom-color)' },
+            { disease: 'asthma', type: 'treatment', text: 'albuterol inhaler', color: 'var(--treatment-color)' },
+            { disease: 'asthma', type: 'lab test', text: 'spirometry', color: 'var(--lab-color)' },
+            { disease: 'asthma', type: 'risk factor', text: 'air pollution', color: 'var(--risk-color)' },
+
+            { disease: 'influenza', type: 'symptom', text: 'high fever', color: 'var(--symptom-color)' },
+            { disease: 'influenza', type: 'treatment', text: 'oseltamivir', color: 'var(--treatment-color)' },
+            { disease: 'influenza', type: 'lab test', text: 'rapid flu swab', color: 'var(--lab-color)' },
+            { disease: 'influenza', type: 'risk factor', text: 'crowded places', color: 'var(--risk-color)' }
+        ];
+
+        let selectedTiles = [];
+        let mistakesRemaining = 4;
+        let gameData = [...data];
+
+        const gridElement = document.getElementById('game-grid');
+        const submitBtn = document.getElementById('submit-btn');
+
+        function initGame() {
+            shuffleArray(gameData);
+            renderGrid();
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function renderGrid() {
+            gridElement.innerHTML = '';
+            gameData.forEach((item, index) => {
+                const tile = document.createElement('div');
+                tile.className = 'tile' + (item.correct ? ' correct' : '');
+                tile.innerHTML = `
+                    <div class="category-dot" style="background: ${item.color}"></div>
+                    ${item.text}
+                `;
+                tile.onclick = () => selectTile(index);
+                gridElement.appendChild(tile);
+            });
+        }
+
+        function selectTile(index) {
+            if (gameData[index].correct) return;
+
+            const tilePos = selectedTiles.indexOf(index);
+            if (tilePos > -1) {
+                selectedTiles.splice(tilePos, 1);
+            } else if (selectedTiles.length < 4) {
+                selectedTiles.push(index);
+            }
+
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            const tiles = document.querySelectorAll('.tile');
+            tiles.forEach((tile, idx) => {
+                tile.classList.toggle('selected', selectedTiles.includes(idx));
+            });
+            submitBtn.disabled = selectedTiles.length !== 4;
+        }
+
+        function deselectAll() {
+            selectedTiles = [];
+            updateSelectionUI();
+        }
+
+        function shuffleGrid() {
+            // Only shuffle tiles that aren't already marked correct
+            const uncorrectedIndices = gameData.map((item, idx) => item.correct ? -1 : idx).filter(idx => idx !== -1);
+            const uncorrectedData = uncorrectedIndices.map(idx => gameData[idx]);
+            
+            shuffleArray(uncorrectedData);
+            
+            uncorrectedIndices.forEach((originalIdx, i) => {
+                gameData[originalIdx] = uncorrectedData[i];
+            });
+            
+            selectedTiles = [];
+            renderGrid();
+            updateSelectionUI();
+        }
+
+        function submitSelection() {
+            const chosenItems = selectedTiles.map(idx => gameData[idx]);
+            const firstDisease = chosenItems[0].disease;
+            const types = new Set(chosenItems.map(item => item.type));
+
+            // Check if all items belong to same disease AND all 4 types are present
+            const isCorrect = chosenItems.every(item => item.disease === firstDisease) && types.size === 4;
+
+            if (isCorrect) {
+                selectedTiles.forEach(idx => {
+                    gameData[idx].correct = true;
+                });
+                alert("correct! you found the group for " + firstDisease);
+                selectedTiles = [];
+                renderGrid();
+                checkWin();
+            } else {
+                mistakesRemaining--;
+                updateMistakesUI();
+                alert("incorrect combination. try again!");
+                if (mistakesRemaining === 0) {
+                    alert("game over! refreshing...");
+                    location.reload();
+                }
+            }
+            updateSelectionUI();
+        }
+
+        function updateMistakesUI() {
+            const dots = document.querySelectorAll('.m-dot');
+            dots.forEach((dot, i) => {
+                dot.classList.toggle('active', i < mistakesRemaining);
+            });
+        }
+
+        function checkWin() {
+            if (gameData.every(item => item.correct)) {
+                alert("congratulations! you solved all groups.");
+            }
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
